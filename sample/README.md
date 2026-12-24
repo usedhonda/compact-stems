@@ -1,6 +1,6 @@
 # Sample
 
-**[▶ Play it in the browser](https://usedhonda.github.io/compact-stems/sample/)** and switch between the parts.
+**[▶ Play it in the browser](https://usedhonda.github.io/compact-stems/sample/)**, and mute or solo each stem.
 
 A short excerpt of a song, separated by this model with no further processing. The files:
 
