@@ -79,6 +79,10 @@ def main():
         bad = cli(temp / "mono.wav", temp / "out")
         assert bad.returncode == 1 and "44.1 kHz stereo" in bad.stderr
         assert not list((temp / "out").glob("mono-*"))
+        (temp / "text.wav").write_text("not audio")
+        for name in ("text.wav", "missing.wav"):
+            bad = cli(temp / name, temp / "out")
+            assert bad.returncode == 1 and "Cannot read" in bad.stderr, bad.stderr
         print("command line: ok")
 
         (temp / "window.f32le").write_bytes(samples[:2 * WINDOW].tobytes())

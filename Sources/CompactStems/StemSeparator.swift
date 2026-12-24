@@ -94,7 +94,7 @@ public final class StemSeparator {
     public func separateFile(_ source: URL, into folder: URL, name: String,
                              onFirstWindow: () -> Void = {},
                              betweenWindows: () throws -> Void = {}) throws -> [String: URL] {
-        let file = try AVAudioFile(forReading: source)
+        guard let file = try? AVAudioFile(forReading: source) else { throw StemError.unreadable(source.path) }
         let format = file.processingFormat
         guard format.sampleRate == StemSeparator.sampleRate, format.channelCount == 2 else {
             throw StemError.unsupportedAudio("\(Int(format.sampleRate)) Hz, \(format.channelCount) channel(s)")

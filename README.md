@@ -47,8 +47,7 @@ swift build -c release
 ```
 
 This writes `song-vocals.wav`, `song-drums.wav`, `song-bass.wav` and `song-other.wav` as 16-bit WAV.
-Existing files are never overwritten. The first run takes
-longer while macOS prepares the model.
+Existing files are never overwritten. The first run takes longer while macOS prepares the model.
 
 The input must be 44.1 kHz stereo. Convert anything else first:
 
@@ -61,11 +60,27 @@ ffmpeg -i song.m4a -ar 44100 -ac 2 song.wav
 
 ### In an app
 
-- **Swift, on Mac or iPhone:** add this package, put the model in your app and use
-  `StemSeparator` from the `CompactStems` library.
-  `separateFile` handles a whole song. `separateWindow` returns 5 seconds of all four stems.
-- **Any language:** run `compact-stemsd`, a resident process that keeps the model loaded and answers
-  JSON lines. Short windows overtake a song in progress. See [docs/helper.md](docs/helper.md).
+**Swift, on Mac or iPhone.** Add the package, and add `CompactStems.mlmodelc` from the
+[release](https://github.com/usedhonda/compact-stems/releases) to your app's resources as a folder.
+
+```swift
+.package(url: "https://github.com/usedhonda/compact-stems.git", from: "0.1.0")
+```
+
+```swift
+import CompactStems
+
+let separator = try StemSeparator(modelURL: modelURL)
+let stems = try separator.separateFile(songURL, into: folderURL, name: "song")
+print(stems["vocals"]!) // file URL of song-vocals.wav
+```
+
+Call it off the main thread, and from one thread at a time. `separateWindow` returns 5 seconds of all four
+stems instead, for playback that cannot wait. On iPhone, keep the app in the foreground while it separates:
+iOS generally does not let apps in the background use the GPU.
+
+**Any language, on Mac.** Run `compact-stemsd`, a resident process that keeps the model loaded and answers
+JSON lines. Short windows overtake a song in progress. See [docs/helper.md](docs/helper.md).
 
 ## Quality
 
@@ -82,9 +97,13 @@ tests/smoke.py
 
 ## License
 
-The code and the model are released under the [MIT License](LICENSE). The audio in [`sample/`](sample/README.md) is not:
-it is for listening only. The model is derived from
-SC-Former Small and distilled from SubRoformer, both MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code and the model are released under the [MIT License](LICENSE). The audio in [`sample/`](sample/README.md)
+is not: it is for listening only.
 
-Both were trained on datasets with academic or non-commercial terms. Read
+The model is derived from
+[SC-Former Small](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24) and distilled from
+[SubRoformer](https://huggingface.co/archimickey/SubRoformer), both MIT. Thanks to their authors. The notices are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Those two models were trained on datasets with academic or non-commercial terms. Read
 [Training data](MODEL_CARD.md#training-data) before you use the model commercially.
