@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>compact-stems: sample</title>
+<style>
+:root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 22%, Canvas); }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 40rem; padding: 3rem 1.25rem; font: 1rem/1.5 system-ui, sans-serif; }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+p { margin: 0 0 1.5rem; }
+.parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; margin-bottom: 1rem; }
+button { font: inherit; padding: .75rem .25rem; border: 1px solid var(--line); border-radius: .5rem; background: none; color: inherit; cursor: pointer; }
+button[aria-pressed=true] { background: CanvasText; color: Canvas; border-color: CanvasText; }
+button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+audio { display: block; width: 100%; margin-bottom: 1.5rem; }
+audio[hidden] { display: none; }
+small { display: block; border-top: 1px solid var(--line); padding-top: 1rem; }
+a { color: inherit; }
+@media (max-width: 30rem) { .parts { grid-template-columns: 1fr 1fr; } .parts button:first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<h1>Sample</h1>
+<p>Press play, then switch parts. The position in the song stays the same.</p>
+<div class="parts" role="group" aria-label="Part to play">
+<button data-part="mix" aria-pressed="true">Original</button>
+<button data-part="vocals" aria-pressed="false">Vocals</button>
+<button data-part="drums" aria-pressed="false">Drums</button>
+<button data-part="bass" aria-pressed="false">Bass</button>
+<button data-part="other" aria-pressed="false">Other</button>
+</div>
+<audio id="mix" src="mix.mp3" controls preload="auto"></audio>
+<audio id="vocals" src="vocals.mp3" controls preload="auto" hidden></audio>
+<audio id="drums" src="drums.mp3" controls preload="auto" hidden></audio>
+<audio id="bass" src="bass.mp3" controls preload="auto" hidden></audio>
+<audio id="other" src="other.mp3" controls preload="auto" hidden></audio>
+<p>Separated by <a href="https://github.com/usedhonda/compact-stems">compact-stems</a>, a 9 MB model for Mac and iPhone, with no further processing.</p>
+<small>© 2026 used::honda, all rights reserved. The audio is for listening only and is not covered by the MIT License.
+Do not redistribute it, reuse it in other works, or use it as training data.</small>
+<script>
+const buttons = [...document.querySelectorAll("[data-part]")];
+let current = document.getElementById("mix");
+// Hold whole files in memory, so that seeking does not depend on the server or the network.
+for (const audio of document.querySelectorAll("audio")) fetch(audio.src).then(r => r.ok ? r.blob() : Promise.reject())
+  .then(blob => { if (audio.paused && !audio.currentTime) audio.src = URL.createObjectURL(blob); }).catch(() => {});
+for (const button of buttons) button.addEventListener("click", () => {
+  const next = document.getElementById(button.dataset.part);
+  if (next === current) return;
+  const playing = !current.paused;
+  current.pause();
+  const at = current.ended ? 0 : current.currentTime;
+  const seek = () => { next.currentTime = at; };
+  next.readyState ? seek() : next.addEventListener("loadedmetadata", seek, { once: true });
+  next.volume = current.volume;
+  next.muted = current.muted;
+  current.hidden = true;
+  next.hidden = false;
+  if (playing) next.play();
+  current = next;
+  for (const b of buttons) b.setAttribute("aria-pressed", b === button);
+});
+</script>
+</body>
+</html>

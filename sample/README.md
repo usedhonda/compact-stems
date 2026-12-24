@@ -1,6 +1,8 @@
 # Sample
 
-A short excerpt of a song, separated by this model with no further processing.
+**[▶ Play it in the browser](https://usedhonda.github.io/compact-stems/sample/)** and switch between the parts.
+
+A short excerpt of a song, separated by this model with no further processing. The files:
 
 | Original | Vocals | Drums | Bass | Other |
 |---|---|---|---|---|
