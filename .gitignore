@@ -10,4 +10,4 @@ __pycache__/
 *.flac
 *.m4a
 *.f32le
-!/sample/*.mp3
+!/sample/*/*.mp3

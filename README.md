@@ -12,7 +12,7 @@ through Core ML. There is no Python at runtime.
 | iPhone | iOS 18 or later: Swift library |
 | To build | Xcode with Swift 6 (built with 6.4) |
 
-**[▶ Listen to a sample](https://usedhonda.github.io/compact-stems/sample/)**: play the four stems of a song together, and mute or solo each one.
+**[▶ Listen to the samples](https://usedhonda.github.io/compact-stems/sample/)**: play the four stems of each song together, and mute or solo each one.
 
 ## Results
 

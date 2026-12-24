@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>compact-stems: sample</title>
-<meta name="description" content="Play a song split into vocals, drums, bass and other by a 9 MB model. Mute and solo each stem.">
+<meta name="description" content="Play songs split into vocals, drums, bass and other by a 9 MB model. Mute and solo each stem.">
 <style>
 :root {
   color-scheme: light dark;
@@ -25,6 +25,7 @@ button:disabled { opacity: .5; cursor: default; }
 .choice { display: flex; margin-left: auto; padding: .25rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
 .choice button { border-color: transparent; background: none; color: var(--soft); }
 .choice button[aria-pressed=true] { background: var(--ink); color: var(--back); }
+.songs { justify-content: flex-start; margin: 0 0 1rem; width: fit-content; max-width: 100%; }
 .whole .switches, .whole .stem input { opacity: .35; }
 .stem, .ruler { display: grid; grid-template-columns: 5rem 8.5rem 1fr 7rem; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border: 1px solid var(--line); }
 .ruler { padding-block: 0; border-color: transparent; }
@@ -45,8 +46,9 @@ button:disabled { opacity: .5; cursor: default; }
 #stems { margin-bottom: 1.5rem; }
 small { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--soft); }
 @media (max-width: 40rem) {
-  .choice { width: 100%; }
+  .choice, .songs { width: 100%; }
   .choice button { flex: 1; padding: 0 .5rem; }
+  .songs button { padding: 0; white-space: nowrap; }
   .stem, .ruler { grid-template-columns: 1fr auto; }
   .stem canvas, .stem input, #seek { grid-column: 1 / -1; }
 }
@@ -55,6 +57,7 @@ small { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px s
 <body>
 <h1>Hear the four stems</h1>
 <p id="hint">Playing the separated stems. Mute or solo any of them.</p>
+<div class="choice songs" id="songs" role="group" aria-label="Song"></div>
 <div class="transport">
   <button id="play" disabled>Loading</button>
   <span id="time">0:00 / 0:00</span>
@@ -84,7 +87,8 @@ const stems = names.map(name => {
   return { name, row, canvas: row.querySelector("canvas"), volume: row.querySelector("input"), mute: false, solo: false };
 });
 const original = { name: "mix" }, tracks = [...stems, original];
-let context, length = 0, playing = false, comparing = false, offset = 0, startedAt = 0;
+const songs = [1, 2, 3, 4].map(number => ({ number })); // each folder holds the five files of one song
+let context, song, length = 0, playing = false, comparing = false, offset = 0, startedAt = 0, keepPlaying = false;
 
 // Without this, the silent switch of an iPhone also silences the page.
 if (navigator.audioSession) navigator.audioSession.type = "playback";
@@ -169,6 +173,7 @@ function draw(stem, at) {
 }
 
 function show() {
+  if (!length) return;
   const at = position();
   $("time").textContent = `${clock(at)} / ${clock(length)}`;
   $("seek").value = at;
@@ -188,20 +193,59 @@ function outline(buffer) {
   return peaks;
 }
 
-async function load() {
-  context = new AudioContext();
-  await Promise.all(tracks.map(async track => {
-    const reply = await fetch(`${track.name}.mp3`);
+// Fetched on first use, then kept for quick switching.
+function fetchSong(wanted) {
+  return wanted.ready ??= Promise.all(tracks.map(async track => {
+    const reply = await fetch(`${wanted.number}/${track.name}.mp3`);
     if (!reply.ok) throw new Error(reply.status);
-    track.buffer = await context.decodeAudioData(await reply.arrayBuffer());
+    const buffer = await context.decodeAudioData(await reply.arrayBuffer());
+    return { buffer, peaks: track === original ? null : outline(buffer) };
+  })).catch(error => { wanted.ready = null; throw error; });
+}
+
+async function choose(wanted) {
+  if (wanted === song) return;
+  keepPlaying ||= playing;
+  if (playing) stop();
+  song = wanted;
+  for (const s of songs) s.button.setAttribute("aria-pressed", s === song);
+  for (const id of ["play", "seek"]) $(id).disabled = true;
+  $("play").textContent = "Loading";
+  let parts;
+  try {
+    parts = await fetchSong(wanted);
+  } catch {
+    if (song !== wanted) return;
+    keepPlaying = false;
+    song = null; // lets the same button try again
+    $("play").textContent = "Could not load";
+    return;
+  }
+  if (song !== wanted) return; // another song was chosen meanwhile
+  tracks.forEach((track, i) => Object.assign(track, parts[i]));
+  length = Math.min(...tracks.map(t => t.buffer.duration));
+  offset = 0;
+  $("seek").max = length;
+  for (const id of ["play", "seek"]) $(id).disabled = false;
+  if (keepPlaying) start();
+  keepPlaying = false;
+  $("play").textContent = playing ? "Pause" : "Play";
+  show();
+}
+
+function setUp() {
+  context = new AudioContext();
+  for (const track of tracks) {
     track.gain = new GainNode(context, { gain: 0 });
     track.gain.connect(context.destination);
-    if (track !== original) track.peaks = outline(track.buffer);
-  }));
-  length = Math.min(...tracks.map(t => t.buffer.duration));
-  $("seek").max = length;
-  for (const id of ["play", "split", "original", "seek"]) $(id).disabled = false;
-  $("play").textContent = "Play";
+  }
+  for (const s of songs) {
+    s.button = document.createElement("button");
+    s.button.textContent = `Sample ${s.number}`;
+    s.button.onclick = () => choose(s);
+    $("songs").append(s.button);
+  }
+  for (const id of ["split", "original"]) $(id).disabled = false;
   $("play").onclick = toggle;
   $("original").onclick = () => { comparing = true; mix(); };
   $("split").onclick = () => { comparing = false; mix(); };
@@ -217,21 +261,21 @@ async function load() {
       mix();
     };
     stem.volume.oninput = () => { comparing = false; mix(); };
-    const point = e => seek(e.offsetX / stem.canvas.clientWidth * length);
+    const point = e => length && seek(e.offsetX / stem.canvas.clientWidth * length);
     stem.canvas.onpointerdown = e => { stem.canvas.setPointerCapture(e.pointerId); point(e); };
     stem.canvas.onpointermove = e => { if (stem.canvas.hasPointerCapture(e.pointerId)) point(e); };
   }
   addEventListener("keydown", e => {
-    if (e.code !== "Space" || e.target.closest("button")) return;
+    if (e.code !== "Space" || e.target.closest("button") || $("play").disabled) return;
     e.preventDefault();
     toggle();
   });
   addEventListener("resize", show);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", show);
   mix();
-  show();
+  choose(songs[0]);
 }
-load().catch(() => { $("play").textContent = "Could not load"; });
+setUp();
 </script>
 </body>
 </html>
