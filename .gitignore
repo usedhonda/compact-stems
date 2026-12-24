@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+.swiftpm/
+Package.resolved
+__pycache__/
+/model/
+/dist/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.f32le
+!/sample/*.mp3
