@@ -24,13 +24,18 @@ button:disabled { opacity: .5; cursor: default; }
 #time { color: var(--soft); font-variant-numeric: tabular-nums; }
 #original { margin-left: auto; }
 #original[aria-pressed=true] { background: var(--ink); color: var(--back); border-color: var(--ink); }
-#seek { width: 100%; margin: 0 0 1rem; accent-color: var(--ink); }
-.stem { display: grid; grid-template-columns: 5rem auto 1fr 7rem; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; margin-bottom: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; }
+.stem, .ruler { display: grid; grid-template-columns: 5rem 8.5rem 1fr 7rem; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border: 1px solid var(--line); }
+.ruler { padding-block: 0; border-color: transparent; }
+/* The centre of the 16px thumb travels exactly the width of the waveforms below. */
+#seek { grid-column: 3; appearance: none; width: calc(100% + 16px); height: 2rem; margin: 0 -8px; background: linear-gradient(var(--line), var(--line)) center / calc(100% - 16px) 4px no-repeat; cursor: pointer; }
+#seek::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+#seek::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--ink); }
+.stem { margin-bottom: .5rem; background: var(--panel); border-radius: .5rem; }
 .stem h2 { font-size: 1rem; margin: 0; }
 .stem .switches { display: flex; gap: .5rem; }
 .stem button { padding: 0 .75rem; }
 .stem button[aria-pressed=true] { background: var(--hue); border-color: var(--hue); color: light-dark(#fff, #111); }
-.stem canvas { color: var(--hue); display: block; width: 100%; height: 3.5rem; cursor: pointer; }
+.stem canvas { color: var(--hue); display: block; width: 100%; height: 3.5rem; cursor: pointer; touch-action: pan-y; }
 .stem.silent canvas { opacity: .25; }
 .stem input { width: 100%; accent-color: var(--hue); }
 #vocals { --hue: light-dark(#b3306b, #f28bb8); } #drums { --hue: light-dark(#a65300, #f0a45c); }
@@ -38,8 +43,8 @@ button:disabled { opacity: .5; cursor: default; }
 #stems { margin-bottom: 1.5rem; }
 small { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--soft); }
 @media (max-width: 40rem) {
-  .stem { grid-template-columns: 1fr auto; }
-  .stem canvas, .stem input { grid-column: 1 / -1; }
+  .stem, .ruler { grid-template-columns: 1fr auto; }
+  .stem canvas, .stem input, #seek { grid-column: 1 / -1; }
 }
 </style>
 </head>
@@ -51,7 +56,7 @@ small { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px s
   <span id="time">0:00 / 0:00</span>
   <button id="original" aria-pressed="false" disabled>Original</button>
 </div>
-<input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
+<div class="ruler"><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled></div>
 <main id="stems"></main>
 <p>Separated by <a href="https://github.com/usedhonda/compact-stems">compact-stems</a>, a 9 MB model for Mac and iPhone, with no further processing.</p>
 <small>© 2026 used::honda, all rights reserved. The audio is for listening only and is not covered by the MIT License.
@@ -77,7 +82,12 @@ let context, length = 0, playing = false, comparing = false, offset = 0, started
 // Without this, the silent switch of an iPhone also silences the page.
 if (navigator.audioSession) navigator.audioSession.type = "playback";
 
-const position = () => playing ? (offset + Math.max(0, context.currentTime - startedAt)) % length : offset;
+// What the listener hears now. Wireless headphones can lag well behind the audio clock.
+const position = () => {
+  if (!playing) return offset;
+  const heard = context.currentTime - (context.outputLatency || context.baseLatency || 0);
+  return (offset + Math.max(0, heard - startedAt)) % length;
+};
 
 function audible(stem) {
   return !comparing && !stem.mute && (stem.solo || !stems.some(s => s.solo));
@@ -102,9 +112,8 @@ function stop() {
   for (const track of tracks) { track.source?.stop(); track.source = null; }
 }
 
-async function start() {
-  await context.resume();
-  if (playing) return;
+function start() {
+  context.resume();
   startedAt = context.currentTime + .05; // one shared start time keeps the tracks in step
   for (const track of tracks) {
     track.source = new AudioBufferSourceNode(context, { buffer: track.buffer, loop: true, loopEnd: length });
@@ -115,16 +124,16 @@ async function start() {
   requestAnimationFrame(tick);
 }
 
-async function toggle() {
-  playing ? stop() : await start();
+function toggle() {
+  playing ? stop() : start();
   $("play").textContent = playing ? "Pause" : "Play";
 }
 
-async function seek(to) {
+function seek(to) {
   const resume = playing;
   if (resume) stop();
   offset = Math.min(Math.max(0, to), length - .01);
-  if (resume) await start();
+  if (resume) start();
   show();
 }
 
@@ -141,8 +150,11 @@ function draw(stem, at) {
     const from = Math.floor(i * peaks.length / bars), to = Math.max(from + 1, Math.floor((i + 1) * peaks.length / bars));
     const tall = Math.max(scale, Math.max(...peaks.subarray(from, to)) * h);
     pen.globalAlpha = i / bars <= at / length ? 1 : .3;
-    pen.fillRect(i * step, (h - tall) / 2, 2 * scale, tall);
+    pen.fillRect(i * w / bars, (h - tall) / 2, 2 * scale, tall);
   }
+  pen.globalAlpha = 1;
+  pen.fillStyle = getComputedStyle(document.body).color;
+  pen.fillRect(Math.min(w - 2 * scale, Math.max(0, at / length * w - scale)), 0, 2 * scale, h);
 }
 
 function show() {
@@ -184,9 +196,18 @@ async function load() {
   $("seek").oninput = () => seek(+$("seek").value);
   for (const stem of stems) {
     stem.row.querySelector(".mute").onclick = () => { comparing = false; stem.mute = !stem.mute; if (stem.mute) stem.solo = false; mix(); };
-    stem.row.querySelector(".solo").onclick = () => { comparing = false; stem.solo = !stem.solo; if (stem.solo) stem.mute = false; mix(); };
+    stem.row.querySelector(".solo").onclick = () => { 
+      const on = !stem.solo;
+      comparing = false;
+      for (const s of stems) s.solo = false; // one solo at a time
+      stem.solo = on;
+      if (on) stem.mute = false;
+      mix();
+    };
     stem.volume.oninput = mix;
-    stem.canvas.onclick = e => seek(e.offsetX / stem.canvas.clientWidth * length);
+    const point = e => seek(e.offsetX / stem.canvas.clientWidth * length);
+    stem.canvas.onpointerdown = e => { stem.canvas.setPointerCapture(e.pointerId); point(e); };
+    stem.canvas.onpointermove = e => { if (stem.canvas.hasPointerCapture(e.pointerId)) point(e); };
   }
   addEventListener("keydown", e => {
     if (e.code !== "Space" || e.target.closest("button")) return;
