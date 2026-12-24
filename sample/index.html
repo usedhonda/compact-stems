@@ -22,8 +22,10 @@ button:disabled { opacity: .5; cursor: default; }
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
 #play { min-width: 6.5rem; background: var(--ink); color: var(--back); border-color: var(--ink); }
 #time { color: var(--soft); font-variant-numeric: tabular-nums; }
-#original { margin-left: auto; }
-#original[aria-pressed=true] { background: var(--ink); color: var(--back); border-color: var(--ink); }
+.choice { display: flex; margin-left: auto; padding: .25rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
+.choice button { border-color: transparent; background: none; color: var(--soft); }
+.choice button[aria-pressed=true] { background: var(--ink); color: var(--back); }
+.whole .switches, .whole .stem input { opacity: .35; }
 .stem, .ruler { display: grid; grid-template-columns: 5rem 8.5rem 1fr 7rem; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border: 1px solid var(--line); }
 .ruler { padding-block: 0; border-color: transparent; }
 /* The centre of the 16px thumb travels exactly the width of the waveforms below. */
@@ -43,6 +45,8 @@ button:disabled { opacity: .5; cursor: default; }
 #stems { margin-bottom: 1.5rem; }
 small { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--soft); }
 @media (max-width: 40rem) {
+  .choice { width: 100%; }
+  .choice button { flex: 1; padding: 0 .5rem; }
   .stem, .ruler { grid-template-columns: 1fr auto; }
   .stem canvas, .stem input, #seek { grid-column: 1 / -1; }
 }
@@ -50,11 +54,14 @@ small { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px s
 </head>
 <body>
 <h1>Hear the four stems</h1>
-<p>All four play together. Mute or solo any of them, or compare with the original.</p>
+<p id="hint">Playing the separated stems. Mute or solo any of them.</p>
 <div class="transport">
   <button id="play" disabled>Loading</button>
   <span id="time">0:00 / 0:00</span>
-  <button id="original" aria-pressed="false" disabled>Original</button>
+  <div class="choice" role="group" aria-label="What to play">
+    <button id="split" aria-pressed="true" disabled>Separated stems</button>
+    <button id="original" aria-pressed="false" disabled>Original song</button>
+  </div>
 </div>
 <div class="ruler"><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled></div>
 <main id="stems"></main>
@@ -104,6 +111,10 @@ function mix() {
     stem.row.querySelector(".solo").setAttribute("aria-pressed", stem.solo);
   }
   $("original").setAttribute("aria-pressed", comparing);
+  $("split").setAttribute("aria-pressed", !comparing);
+  $("stems").classList.toggle("whole", comparing);
+  $("hint").textContent = comparing ? "Playing the original song, before separation."
+    : "Playing the separated stems. Mute or solo any of them.";
 }
 
 function stop() {
@@ -189,10 +200,11 @@ async function load() {
   }));
   length = Math.min(...tracks.map(t => t.buffer.duration));
   $("seek").max = length;
-  for (const id of ["play", "original", "seek"]) $(id).disabled = false;
+  for (const id of ["play", "split", "original", "seek"]) $(id).disabled = false;
   $("play").textContent = "Play";
   $("play").onclick = toggle;
-  $("original").onclick = () => { comparing = !comparing; mix(); };
+  $("original").onclick = () => { comparing = true; mix(); };
+  $("split").onclick = () => { comparing = false; mix(); };
   $("seek").oninput = () => seek(+$("seek").value);
   for (const stem of stems) {
     stem.row.querySelector(".mute").onclick = () => { comparing = false; stem.mute = !stem.mute; if (stem.mute) stem.solo = false; mix(); };
@@ -204,7 +216,7 @@ async function load() {
       if (on) stem.mute = false;
       mix();
     };
-    stem.volume.oninput = mix;
+    stem.volume.oninput = () => { comparing = false; mix(); };
     const point = e => seek(e.offsetX / stem.canvas.clientWidth * length);
     stem.canvas.onpointerdown = e => { stem.canvas.setPointerCapture(e.pointerId); point(e); };
     stem.canvas.onpointermove = e => { if (stem.canvas.hasPointerCapture(e.pointerId)) point(e); };
